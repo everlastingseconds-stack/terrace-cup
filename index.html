@@ -2493,8 +2493,9 @@ async function setRole(id,role){
 Object.assign(A,{async screbuild(){
   const se=SC.events.find(x=>x.source&&x.source.portalEventId===SC.pe);if(!se||!SC.canEdit)return;
   if(!confirm("Rebuild the fixtures from the new draw? This clears every score for this event."))return;
-  const imp=(await SC.bridge.listImports()).find(x=>x.id===SC.pe);if(!imp||!imp.draw)return toast("There is no revealed draw to build from.");
-  const n=scBuild(imp);SC.bridge.setEvents(p=>[...p.filter(x=>x.id!==se.id),n]);SC.focus=n.id;render();
+  const imp=(await SC.bridge.listImports()).find(x=>x.id===SC.pe);if(!imp||!(imp.draw||imp.sdraw))return toast("There is no revealed draw to build from."); // a custom stage plan draw lives in imp.sdraw, not imp.draw
+  const rq=await sb.from("events").select("id,name,kind,format_config,umbrella_name").eq("id",SC.pe),row=(rq.data||[])[0];
+  const n=scBuild(imp,false,row);SC.bridge.setEvents(p=>[...p.filter(x=>x.id!==se.id),n]);SC.focus=n.id;render();
 }});
 // ---------- scoring shown in the draw's own format ----------
 // The Scoring tab draws each event exactly as the Draw tab does (group cards with matchdays, then the bracket)
