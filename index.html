@@ -2081,20 +2081,79 @@ function drShowStaged(r,rv){const u=drU(),st=r.stages||[];
     else h+=`<div class="card m">Enters: ${E(s.from||"")}.${s.entrants?" "+E(s.entrants.join(", "))+".":""} Its pairings follow once the stage before it has been played.</div>`;
     i++}
   return h}
+function pdfStageBracket(doc,run,x0,y0,bw,gx,pitch,mc){
+  // Same boxes as the knockout bracket. Each stage is a column; the boxes are spread evenly down the column, and joined by lines where a stage simply halves.
+  const rowH=6,boxH=rowH*2,Ht=mc*pitch,cy=run.map(x=>x.matches.map((_,j)=>y0+(j+.5)*Ht/x.matches.length));
+  const slot=(s,x,y,w,h)=>pdfSlot(doc,s&&(s.bye||s.name||s.label)?s:{label:" "},x,y,w,h);
+  run.forEach((st,k)=>{
+    const x=x0+k*(bw+gx);
+    doc.setFont("helvetica","bold");doc.setFontSize(10);doc.setTextColor(209,18,47);doc.text(pdfFit(doc,st.name,bw+gx-2),x+bw/2,y0-4,{align:"center"});
+    st.matches.forEach((m,j)=>{
+      const c=cy[k][j],top=c-boxH/2;
+      doc.setDrawColor(120,120,120);doc.setLineWidth(.25);doc.rect(x,top,bw,boxH);doc.line(x,c,x+bw,c);
+      doc.setFillColor(209,18,47);doc.rect(x,top,1.2,boxH,"F");
+      doc.setFont("helvetica","normal");doc.setFontSize(6);doc.setTextColor(140,140,140);doc.text("M"+(j+1),x+bw-1,top-.8,{align:"right"});
+      slot(m.a,x+3,top,bw-4.5,rowH);slot(m.b,x+3,top+rowH,bw-4.5,rowH);
+      if(k<run.length-1&&st.matches.length===2*run[k+1].matches.length){const mx=x+bw+gx/2;doc.setDrawColor(150,150,150);doc.line(x+bw,c,mx,c);
+        if(j%2===0){const c2=cy[k][j+1];doc.line(mx,c,mx,c2);doc.line(mx,(c+c2)/2,x+bw+gx,(c+c2)/2)}}
+    });
+  });
+}
 function drPdfStaged(docf,np,ev,r){
-  const W=297,H=210,st=r.stages||[],sum=`Custom stage plan | ${r.players.length} entrants | Teammates in round 1: ${r.same==="yes"?"allowed":"not allowed"} | Drawn ${new Date(r.created).toLocaleString("en-IN")}`;
-  let y=0;const page=x=>{np(W,H);pdfHead(docf(),ev,sum,W,x);y=48};
-  const line=(t,bold,size,col,lh,x=12)=>{if(y+lh>H-10)page("Custom stage plan (continued)");const doc=docf();doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(size);doc.setTextColor(...col);doc.text(pdfFit(doc,t,W-12-x),x,y+lh-1);y+=lh};
-  const sn=s=>s.bye?"BYE":s.label?s.label:s.name+(s.team?" ("+s.team+")":"");
-  page("Custom stage plan");
-  st.forEach(s=>{
-    line(s.name,true,11,[209,18,47],7);
-    line(`${s.in} entrants -> ${s.final?"the winner is decided here":s.out+" qualify"}${s.note?" | "+s.note:""}`,false,9,[60,60,60],5);
-    if(s.rule)line(s.rule,false,8.5,[90,90,90],4.6,16);
-    if(s.matches)s.matches.forEach((m,k)=>line(`M${k+1}: ${sn(m.a)}  vs  ${sn(m.b)}`,false,8.5,[25,25,25],4.4,16));
-    else if(s.groups)s.groups.forEach(g=>{line(g.name,true,9.5,[150,110,20],5.5,16);g.players.forEach((p,k)=>line(`${k+1}. ${p.label||p.name}${p.team?"  ("+p.team+")":""}`,false,8.5,[25,25,25],4.3,20));g.fixtures.forEach((rd,k)=>{line(`Matchday ${k+1}`,true,8,[150,110,20],4.6,20);rd.forEach(m=>line(`${m[0].name}  vs  ${m[1].name}`,false,8,[25,25,25],4,24))})});
-    else line(`Enters: ${s.from||""}. Pairings follow once the stage before it has been played.`,false,8.5,[90,90,90],4.6,16);
-    y+=4})}
+  // Laid out like the Draw section: consecutive knockout stages are one bracket, group stages are group cards, and stages that are not drawn yet are listed.
+  const st=r.stages||[],sum=`Custom stage plan | ${r.players.length} entrants | ${st.length} stage${st.length>1?"s":""} | Teammates in round 1: ${r.same==="yes"?"allowed":"not allowed"} | Drawn ${new Date(r.created).toLocaleString("en-IN")}`;
+  const info=s=>`${s.in} entrants -> ${s.final?"the winner is decided here":s.out+" qualify"}${s.note?" | "+s.note:""}`;
+  const tmp=new window.jspdf.jsPDF();tmp.setFont("helvetica","normal");tmp.setFontSize(8.5);
+  const wrap=(t,w)=>tmp.splitTextToSize(pdfT(t),w);
+  let i=0;
+  while(i<st.length){
+    const s=st[i];
+    if(s.matches){
+      const run=[];while(i<st.length&&st[i].matches){run.push(st[i]);i++}
+      const bw=58,gx=14,pitch=17,mc=Math.max(...run.map(x=>x.matches.length)),W=Math.max(297,24+run.length*bw+(run.length-1)*gx),
+        rules=run.filter(x=>x.rule).map(x=>wrap(`${x.name}: ${x.rule}`,W-24)),nl=rules.reduce((a,l)=>a+l.length,0),
+        y0=(nl?47+nl*4.4+4:44)+10,H=Math.max(210,y0+mc*pitch+14);
+      np(W,H);const doc=docf();
+      pdfHead(doc,ev,sum,W,run.length>1?"Knockout bracket":run[0].name);
+      let y=47;doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(90,90,90);
+      rules.forEach(l=>l.forEach(t=>{doc.text(t,12,y+3);y+=4.4}));
+      pdfStageBracket(doc,run,12,y0,bw,gx,pitch,mc);
+      continue}
+    if(s.groups){
+      i++;
+      const W=297,H=210,colW=87,cx=c=>12+c*(colW+6),top=54,bot=H-10;let ys=[];
+      const page=cont=>{np(W,H);const doc=docf();pdfHead(doc,ev,sum,W,s.name+(cont?" (continued)":""));
+        doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(60,60,60);doc.text(pdfFit(doc,info(s),W-24),12,47);ys=[top,top,top]};
+      page(false);
+      const ln=(c,y,t,bold,size,col,lh)=>{const doc=docf();doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(size);doc.setTextColor(...col);doc.text(pdfFit(doc,t,colW),cx(c),y+lh-1);return y+lh};
+      s.groups.forEach(g=>{
+        const its=[[g.name,1,11,[209,18,47],6.5]];
+        g.players.forEach((p,k)=>its.push([`${k+1}. ${p.label||p.name}${p.team?"  ("+p.team+")":""}`,0,8.5,[25,25,25],4.3]));
+        g.fixtures.forEach((rd,k)=>{its.push([`Matchday ${k+1}`,1,8,[150,110,20],5]);rd.forEach(m=>its.push([`${m[0].name}  vs  ${m[1].name}`,0,8,[25,25,25],4]))});
+        const h=its.reduce((a,x)=>a+x[4],0)+4;
+        if(h<=bot-top){ // fits in one column: put it in the emptiest column, groups sit side by side
+          let c=ys.indexOf(Math.min(...ys));if(ys[c]+h>bot){page(true);c=0}
+          let y=ys[c];its.forEach(x=>{y=ln(c,y,...x)});ys[c]=y+4;
+        }else{ // very large group: its own page(s), flowing across columns
+          if(ys.some(v=>v>top))page(true);
+          let c=0,y=top;
+          its.forEach((it,k)=>{if(y+it[4]>bot){if(c<2)c++;else{page(true);c=0}y=top;if(k>0){const doc=docf();doc.setFont("helvetica","bold");doc.setFontSize(10);doc.setTextColor(209,18,47);doc.text(pdfT(g.name)+" (cont.)",cx(c),y+4.5);y+=6}}y=ln(c,y,...it)});
+          ys=[bot,bot,bot];
+        }
+      });
+      continue}
+    // stages that follow and are not drawn yet
+    const pend=[];while(i<st.length&&!st[i].matches&&!st[i].groups){pend.push(st[i]);i++}
+    const W=297,H=210;let y=0;
+    const page=cont=>{np(W,H);pdfHead(docf(),ev,sum,W,cont?"Later stages (continued)":"Later stages");y=48};
+    const put=(t,bold,size,col,lh,x=12)=>{wrap(t,W-12-x).forEach(l=>{if(y+lh>H-10)page(true);const doc=docf();doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(size);doc.setTextColor(...col);doc.text(l,x,y+lh-1);y+=lh})};
+    page(false);
+    pend.forEach(p=>{
+      put(p.name,true,11,[209,18,47],7);put(info(p),false,9,[60,60,60],5);
+      put(`Enters: ${p.from||""}.${p.entrants?" "+p.entrants.join(", ")+".":""} Its pairings follow once the stage before it has been played.`,false,8.5,[90,90,90],4.6,16);
+      y+=4});
+  }
+}
 
 Object.assign(A,{
   stgadd(bid){const b=document.querySelector(`.fmtblk[data-bid="${bid}"]`);if(b)stgRender(b,s=>[...s,{t:""}])},
