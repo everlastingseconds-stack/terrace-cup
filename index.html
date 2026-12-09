@@ -1308,7 +1308,6 @@ function loginHTML(){
   ${S.mode==="in"||S.mode==="up"?`<label>Password</label><input name="pw" type="password" required minlength="6">`:""}
   ${S.mode==="verify"?`<label>6-digit code from your email</label><input name="otp" inputmode="numeric" required>`:""}
   <button style="width:100%">${btn}</button>
-  ${S.mode!=="verify"?`<button type="button" class="g" style="width:100%" data-act="google">Continue with Google</button>`:""}
   <p class="m" style="margin-top:16px">${[S.mode!=="in"&&link("in","Sign in with password"),S.mode!=="up"&&link("up","Create account"),S.mode!=="code"&&S.mode!=="verify"&&link("code","Email me a code")].filter(Boolean).join(" · ")}</p></form></div>`;
 }
 
@@ -1788,7 +1787,6 @@ const A={
   hcgo(id){const it=bnCur().find(x=>String(x.id)===String(id));if(it&&it.live){SC.pe=it.liveId||it.firstId;S.tab="score"}else S.tab="ev";S.anim=true;render();scrollTo({top:0,behavior:"smooth"})},
   async evschedclear(id){if(chk(await sb.from("events").update({starts_at:null,ends_at:null,venue:null}).eq("id",+id))){BN.c={};BN.pc={};render()}},
   async out(){await scReset();await sb.auth.signOut();S.user=null;S.mode="in";S.msg="";render()},
-  google(){sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}})},
   async verified(id){if(chk(await sb.from("registrations").update({status:"verified"}).eq("id",id))){HERO.c={};render()}},
   async verifyg(k){const q=sb.from("registrations").update({status:"verified"});if(chk(k.startsWith("b:")?await q.eq("bundle_id",k.slice(2)):await q.eq("id",+k.slice(2)))){HERO.c={};render()}},
   async rejectg(k){const q=sb.from("registrations").update({status:"rejected"});if(chk(k.startsWith("b:")?await q.eq("bundle_id",k.slice(2)):await q.eq("id",+k.slice(2))))render()},
